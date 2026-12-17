@@ -35,12 +35,10 @@
       "text": null,
       "uri": null
     },
-    "releaseNotes": [
-      {
-        "version": "4.3.0",
-        "date": "2026-12-17",
-        "notes": "Modernization for Splunk 9.x/10.x: removed the unused six import (ImportError on modern Splunk pythons), SPLUNK_HOME-aware path discovery, per-certificate error isolation with timeouts, closed config file handles, relative script path, app.manifest added. Event output format unchanged from 4.2.0."
-      }
-    ]
+    "releaseNotes": {
+      "name": null,
+      "text": null,
+      "uri": null
+    }
   }
 }
