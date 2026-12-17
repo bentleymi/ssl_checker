@@ -82,3 +82,10 @@ Changed interval to every minute on all inputs but they are disabled by default
 Disabled inputs by default
 Changed interval to 0 0 * * * on all inputs
 Disabled logging of duplicate data to _internal index via splunk.mining.dcutil
+
+4.3.0 (2026-12-17)
+------------------
+Modernization for Splunk 9.x/10.x: removed the unused `six` import (it caused an
+ImportError on modern Splunk pythons), SPLUNK_HOME-aware path discovery, per-certificate
+error isolation with timeouts, relative script path, app.manifest added. Event output
+format is unchanged from 4.2.0.

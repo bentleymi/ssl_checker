@@ -1,0 +1,46 @@
+{
+  "schemaVersion": "2.0.0",
+  "info": {
+    "title": "SSL Certificate Checker",
+    "id": {
+      "group": null,
+      "name": "ssl_checker",
+      "version": "4.3.0"
+    },
+    "author": [
+      {
+        "name": "Michael \"JKat54\" Bentley",
+        "email": "michael@bentleypc.com",
+        "company": "BentleyPC LLC"
+      }
+    ],
+    "releaseDate": "12/17/2026",
+    "description": "This application indexes the expiration date of certificates specified in ssl.conf using Splunk's built in openssl binary. It also has an automated mode that finds certificates referenced in known Splunk configuration files and monitors them. Events (sourcetype ssl_certs) carry cert path and expiry; a certificate-expiration dashboard is included. Works on Splunk Cloud and Splunk Enterprise - not on Universal/Light Forwarders.",
+    "classification": {
+      "intendedAudience": "IT",
+      "categories": [
+        "IT Operations",
+        "Security"
+      ],
+      "developmentStatus": "Production/Latest"
+    },
+    "commonInformationModels": null,
+    "license": {
+      "name": "Apache License, 2.0",
+      "text": "LICENSE",
+      "uri": "https://www.apache.org/licenses/LICENSE-2.0"
+    },
+    "privacyPolicy": {
+      "name": null,
+      "text": null,
+      "uri": null
+    },
+    "releaseNotes": [
+      {
+        "version": "4.3.0",
+        "date": "2026-12-17",
+        "notes": "Modernization for Splunk 9.x/10.x: removed the unused six import (ImportError on modern Splunk pythons), SPLUNK_HOME-aware path discovery, per-certificate error isolation with timeouts, closed config file handles, relative script path, app.manifest added. Event output format unchanged from 4.2.0."
+      }
+    ]
+  }
+}
