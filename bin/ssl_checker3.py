@@ -19,7 +19,16 @@ by Splunk's own configuration files, using Splunk's bundled openssl.
 4.3.0 changes: removed the unused `six` import (ImportError on modern Splunk
 pythons), SPLUNK_HOME-aware path discovery, per-certificate error isolation and
 timeouts, closed config file handles. Event output format is UNCHANGED from
-4.2.0 (cert="<path>" expires="<date>" lines on stdout)."""
+4.2.0 (cert="<path>" expires="<date>" lines on stdout).
+
+4.3.4 changes: cert discovery is now extension-agnostic (Splunk does not care
+about file extensions, so .crt/.cert/.cer are monitored too); adds the newer
+TLS/SSL conf keys (server.conf [dataplaneSslConfig] serverCertDataplane, web.conf
+caCertPath - previously listed but never matched, distsearch.conf [tokenExchKeys]
+certDir+publicKey); directory-valued caPath/certDir entries are enumerated; and a
+backstop sweep of $SPLUNK_HOME/etc/auth catches product-shipped and user-placed
+certs no conf key references. Private-key-bearing keys (sslKeysfile, privKeyPath,
+privateKey) are excluded: they carry no expiration."""
 import os
 import re
 import subprocess
@@ -30,73 +39,110 @@ splunkDir = os.environ.get('SPLUNK_HOME') or os.path.normpath(
     os.path.join(appBinDir, '..', '..', '..', '..'))
 splunkBinPath = os.path.join(splunkDir, 'bin', 'splunk')
 
-sslConfigFiles = {}
-sslConfigFiles['deploymentclient.conf'] = ['caCertFile']
-sslConfigFiles['inputs.conf'] = ['caCertFile','caPath','rootCA','serverCert','sslKeysfile','sslRootCAPath','remote_queue.sqs_smartbus.large_message_store.sslRootCAPath']
-sslConfigFiles['outputs.conf'] = ['clientCert','sslCertPath','sslRootCAPath','remote_queue.sqs_smartbus.large_message_store.sslRootCAPath','remote.s3.sslRootCAPath']
-sslConfigFiles['server.conf'] = ['caCertFile','caPath','rootCA','serverCert','sslKeysfile','sslRootCAPath','remote.s3.sslRootCAPath']
-sslConfigFiles['web.conf'] = ['caCertPath','serverCert','sslRootCAPath']
-uniqueSSLConfigKeys = ['caCertFile','caPath','clientCert','rootCA','serverCert','sslCertPath','sslKeysfile','sslRootCAPath','remote_queue.sqs_smartbus.large_message_store.sslRootCAPath','remote.s3.sslRootCAPath']
+sslConfigFiles = ['deploymentclient.conf', 'distsearch.conf', 'inputs.conf',
+                  'outputs.conf', 'server.conf', 'web.conf']
+# Cert/CA-type conf keys: their values reference cert/CA material with ANY
+# extension (Splunk does not care about extensions). Keys carrying private keys
+# (sslKeysfile, privKeyPath, privateKey) are deliberately excluded.
+CERT_KEYS = ['caCertFile', 'caPath', 'caCertPath', 'clientCert', 'rootCA',
+             'serverCert', 'serverCertDataplane', 'sslCertPath', 'sslRootCAPath',
+             'remote_queue.sqs_smartbus.large_message_store.sslRootCAPath',
+             'remote.s3.sslRootCAPath']
+CERT_FILE_EXTS = ('.pem', '.crt', '.cer')
+SKIP_NAME_FRAGMENTS = ('privkey', 'private', '.key', '.orig', '.default',
+                       'ca.srl', 'splunk.secret')
+
 
 def find(name, path):
     for root, dirs, files in os.walk(path):
         if name in files:
             yield os.path.join(root, name)
 
-foundConfigFiles = {}
+
+def skip_name(name):
+    low = name.lower()
+    return any(frag in low for frag in SKIP_NAME_FRAGMENTS)
+
+
+def cert_files_in(directory):
+    out = []
+    for root, dirs, files in os.walk(directory):
+        for fn in files:
+            if fn.lower().endswith(CERT_FILE_EXTS) and not skip_name(fn):
+                out.append(os.path.join(root, fn))
+    return out
+
+
+def clean_value(raw):
+    v = raw.strip()
+    if len(v) >= 2 and v[0] == v[-1] and v[0] in ('"', "'"):
+        v = v[1:-1]
+    return v.strip()
+
+
+foundConfigFiles = set()
 for configFile in sslConfigFiles:
     for foundConfigFile in find(configFile, splunkDir):
-        foundConfigFiles[foundConfigFile] = []
+        foundConfigFiles.add(foundConfigFile)
 
-foundSSLPaths = {}
-foundSSLPaths['sslPaths'] = {}
-foundCAPaths = {}
-foundCAPaths['caPaths'] = {}
-caKeyPattern = re.compile(r"^caPath\s+?\=\s+?(.*)")
-for configFilePath in foundConfigFiles:
-    sslKeyMatches = 0
-    caPathMatches = 0
+certsToCheck = {}
+for configFilePath in sorted(foundConfigFiles):
     try:
         with open(configFilePath, encoding='utf-8', errors='replace') as fh:
             lines = fh.readlines()
     except OSError:
         continue
-    for key in uniqueSSLConfigKeys:
-        pattern = re.compile("^" + key + r"\s+?\=\s+?(.*\.[Pp][Ee][Mm])")
-        for line in lines:
-            for match in re.finditer(pattern, line):
-                foundSSLPaths['sslPaths'][match.group(1)] = True
-                sslKeyMatches = sslKeyMatches + 1
+    fileCerts = []
+    tokenExch = {}
     for line in lines:
-        for match in re.finditer(caKeyPattern, line):
-            foundCAPaths['caPaths'][match.group(1)] = True
-            caPathMatches = caPathMatches + 1
-    if sslKeyMatches >= 1:
-        foundConfigFiles[configFilePath].append(foundSSLPaths)
-    if caPathMatches >= 1:
-        foundConfigFiles[configFilePath].append(foundCAPaths)
+        m = re.match(r"^([a-zA-Z_][a-zA-Z_0-9.]*)\s*=\s*(.*)$", line)
+        if not m:
+            continue
+        key = m.group(1)
+        val = clean_value(m.group(2))
+        if not val or val.startswith('#'):
+            continue
+        if key in CERT_KEYS:
+            fileCerts.append((key, val))
+        elif key == 'certDir':
+            tokenExch['dir'] = val
+        elif key == 'publicKey':
+            tokenExch['pub'] = val
+    fileCaPaths = [v.replace('$SPLUNK_HOME', splunkDir)
+                   for k, v in fileCerts if k == 'caPath']
+    for key, val in fileCerts:
+        val = val.replace('$SPLUNK_HOME', splunkDir)
+        if key == 'caPath':
+            # a bare directory value is a cert store: enumerate it
+            if os.path.isdir(val):
+                for cf in cert_files_in(val):
+                    certsToCheck[cf] = True
+            elif os.path.isfile(val):
+                certsToCheck[val] = True
+            continue
+        if os.path.isabs(val):
+            certsToCheck[val] = True
+        else:
+            # relative: resolve against caPath (classic semantics) or the
+            # conf's own directory (app-local confs)
+            for caPath in fileCaPaths:
+                certsToCheck[os.path.join(caPath, val)] = True
+            if not fileCaPaths:
+                certsToCheck[os.path.join(os.path.dirname(configFilePath), val)] = True
+    if 'dir' in tokenExch:
+        tokenDir = tokenExch['dir'].replace('$SPLUNK_HOME', splunkDir)
+        if 'pub' in tokenExch:
+            certsToCheck[os.path.join(tokenDir, tokenExch['pub'])] = True
+        elif os.path.isdir(tokenDir):
+            for cf in cert_files_in(tokenDir):
+                certsToCheck[cf] = True
 
-certsToCheckTemp = {}
-certsToCheck = {}
-for configFile in foundConfigFiles:
-    for item in foundConfigFiles[configFile]:
-        if 'sslPaths' in item:
-            for sslPath in item['sslPaths']:
-                sslPath = sslPath.replace("$SPLUNK_HOME", splunkDir)
-                match = re.match(r"^[\/|\\]", sslPath)
-                if match:
-                    certsToCheckTemp[sslPath] = True
-                else:
-                    sslPath = os.path.join("CA_PATH_HERE", sslPath)
-                    certsToCheckTemp[sslPath] = True
-        if 'caPaths' in item:
-            for caPath in item['caPaths']:
-                caPath = caPath.replace("$SPLUNK_HOME", splunkDir)
-                for cert in certsToCheckTemp:
-                    if re.match("CA_PATH_HERE", cert):
-                        certsToCheck[cert.replace("CA_PATH_HERE", caPath)] = True
-                    else:
-                        certsToCheck[cert] = True
+# Backstop sweep: product-shipped and user-placed certs under etc/auth that no
+# conf key references (cloudCA.pem, ca.pem, custom .crt files, app stores...).
+authDir = os.path.join(splunkDir, 'etc', 'auth')
+if os.path.isdir(authDir):
+    for cf in cert_files_in(authDir):
+        certsToCheck[cf] = True
 
 for sslPath in certsToCheck:
     if not sslPath:
