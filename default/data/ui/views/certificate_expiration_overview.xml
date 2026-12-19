@@ -19,8 +19,11 @@
           </done>
         </search>
         <option name="mapping">[{"color":"#2e7d32","value":"Licensed"},{"color":"#c62828","value":"Unlicensed"}]</option>
-        <option name="underLabel">key beacon within 24h &lt;a href="/app/ssl_checker/license"&gt;enter key&lt;/a&gt;</option>
+        <option name="underLabel">No key yet? Open the License page to enter one.</option>
       </single>
+      <drilldown>
+        <link target="_self">/app/ssl_checker/license</link>
+      </drilldown>
     </panel>
     <panel depends="$ssl_lic_ok$">
       <html><![CDATA[<p style="color:#2e7d32;font-weight:bold">This host is licensed for ssl_checker. Thanks for supporting BentleyPC development!</p>]]></html>
@@ -33,8 +36,8 @@
         <option name="rowNumbers">false</option>
         <option name="count">0</option>
         <drilldown>
-          <condition field="buy"><link target="_blank">/static/app/ssl_checker/buy_license_disk_overview.html</link></condition>
-          <condition field="terms"><link target="_blank">/static/app/ssl_checker/buy_terms_disk_overview.html</link></condition>
+          <condition field="buy"><link target="_blank">/static/app/ssl_checker/buy_license_ssl_overview.html</link></condition>
+          <condition field="terms"><link target="_blank">/static/app/ssl_checker/buy_terms_ssl_overview.html</link></condition>
         </drilldown>
       </table>
     </panel>
