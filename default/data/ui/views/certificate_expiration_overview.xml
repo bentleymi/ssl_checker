@@ -19,11 +19,11 @@
           </done>
         </search>
         <option name="mapping">[{"color":"#2e7d32","value":"Licensed"},{"color":"#c62828","value":"Unlicensed"}]</option>
-        <option name="underLabel">No key yet? Open the License page to enter one.</option>
+        <option name="underLabel">key beacon within 24h - click to open the License page</option>
+        <drilldown>
+          <link>/app/ssl_checker/license</link>
+        </drilldown>
       </single>
-      <drilldown>
-        <link target="_self">/app/ssl_checker/license</link>
-      </drilldown>
     </panel>
     <panel depends="$ssl_lic_ok$">
       <html><![CDATA[<p style="color:#2e7d32;font-weight:bold">This host is licensed for ssl_checker. Thanks for supporting BentleyPC development!</p>]]></html>
